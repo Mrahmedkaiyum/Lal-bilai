@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>লাল বিলাই চ্যাটিং অ্যাপ - Official</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    
+    <style>
+        :root { --red: #D32F2F; --bg: #FFF5F5; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--bg); }
+        #app-wrap { width: 100%; max-width: 500px; margin: 0 auto; height: 100vh; background: white; display: flex; flex-direction: column; position: relative; }
+
+        .auth-page { padding: 30px; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; }
+        .logo { font-size: 60px; margin-bottom: 10px; }
+        h2 { color: var(--red); margin-bottom: 5px; }
+        p { color: #666; font-size: 14px; margin-bottom: 20px; }
+        input { width: 90%; padding: 12px; margin: 10px 0; border: 1.5px solid #ddd; border-radius: 25px; outline: none; text-align: center; font-size: 16px; }
+        .btn { width: 95%; padding: 14px; border: none; border-radius: 25px; font-weight: bold; cursor: pointer; color: white; background: var(--red); font-size: 16px; }
+        
+        #chat-screen { display: none; flex-direction: column; height: 100%; }
+        header { background: var(--red); color: white; padding: 15px; font-weight: bold; text-align: center; font-size: 20px; display: flex; justify-content: space-between; align-items: center; }
+        
+        #msg-box { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 10px; background: #fdf2f2; }
+        .bubble { padding: 10px 15px; border-radius: 18px; max-width: 75%; font-size: 15px; box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
+        .sent { background: var(--red); color: white; align-self: flex-end; border-bottom-right-radius: 2px; }
+        .received { background: white; color: #333; align-self: flex-start; border-bottom-left-radius: 2px; }
+
+        .input-area { padding: 10px; background: white; display: flex; gap: 10px; border-top: 1px solid #eee; }
+        .input-area input { flex: 1; border-radius: 25px; padding: 10px 15px; border: 1px solid #ddd; text-align: left; }
+    </style>
+</head>
+<body>
+
+<div id="app-wrap">
+    <div id="auth-box" class="auth-page">
+        <div class="logo">🐱</div>
+        <h2>লাল বিলাই চ্যাটিং অ্যাপ</h2>
+        <p>নিরাপদ এবং রিয়েল-টাইম মেসেজিং</p>
+        
+        <div id="step-1" style="width: 100%;">
+            <input type="number" id="phone" placeholder="আপনার ফোন নাম্বার দিন">
+            <input type="password" id="pass" placeholder="নতুন পাসওয়ার্ড তৈরি করুন">
+            <button class="btn" onclick="requestOTP()">OTP এর জন্য আবেদন করুন</button>
+            <p style="margin-top:15px; font-size: 12px;">কোডটি আপনার হোয়াটসঅ্যাপে পাঠানো হবে।</p>
+        </div>
+
+        <div id="step-2" style="display:none; width: 100%;">
+            <p style="color: green; font-weight: bold;">আপনার নাম্বার এবং কোড অ্যাডমিনের কাছে পাঠানো হয়েছে।</p>
+            <input type="number" id="otp-input" placeholder="৪ ডিজিট ওটিপি কোড দিন">
+            <button class="btn" onclick="finalizeLogin()" style="background: #FF5722;">ভেরিফাই এবং প্রবেশ করুন</button>
+            <p style="margin-top:15px; font-size: 13px; color: #D32F2F;">এডমিন হোয়াটসঅ্যাপ নাম্বার: +9660558687975</p>
+        </div>
+    </div>
+
+    <div id="chat-screen">
+        <header>
+            <span>🐱 লাল বিলাই চ্যাট</span>
+            <span onclick="location.reload()" style="cursor:pointer; font-size: 14px;">লগ আউট</span>
+        </header>
+        <div id="msg-box"></div>
+        <div class="input-area">
+            <input type="text" id="m-text" placeholder="কিছু লিখুন...">
+            <button onclick="sendMsg()" style="border:none; background:var(--red); color:white; border-radius:50%; width:45px; height:45px; cursor:pointer;">🚀</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Firebase Setup
+    const firebaseConfig = { databaseURL: "https://kbook-5d175-default-rtdb.firebaseio.com/" };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let myPhone = "";
+    let serverOTP = "";
+
+    function requestOTP() {
+        myPhone = document.getElementById('phone').value;
+        let password = document.getElementById('pass').value;
+
+        if(myPhone.length < 10 || password.length < 4) {
+            alert("সঠিক নাম্বার এবং পাসওয়ার্ড (কমপক্ষে ৪ সংখ্যা) দিন");
+            return;
+        }
+
+        // ওটিপি জেনারেট (৪ ডিজিট)
+        serverOTP = Math.floor(1000 + Math.random() * 9000).toString();
+
+        // অ্যাডমিন নোটিফিকেশন ফোল্ডারে পাঠানো
+        db.ref('admin_notifications/' + myPhone).set({
+            user_phone: myPhone,
+            otp_code: serverOTP,
+            request_time: new Date().toLocaleString(),
+            admin_whatsapp: "+9660558687975"
+        });
+
+        // ভেরিফিকেশন ডাটাবেসে সেভ করা
+        db.ref('verification/' + myPhone).set({
+            otp: serverOTP,
+            pass: password
+        }).then(() => {
+            document.getElementById('step-1').style.display = 'none';
+            document.getElementById('step-2').style.display = 'block';
+            alert("আপনার ওটিপি রিকোয়েস্ট পাঠানো হয়েছে। অ্যাডমিন আপনাকে হোয়াটসঅ্যাপে কোড দিলে এখানে সাবমিট করুন।");
+        });
+    }
+
+    function finalizeLogin() {
+        const userOTP = document.getElementById('otp-input').value;
+
+        db.ref('verification/' + myPhone).once('value', snap => {
+            const data = snap.val();
+            if(data && data.otp === userOTP) {
+                // সফল লগইন - ইউজার প্রোফাইল সেভ
+                db.ref('users/' + myPhone).update({ status: "active", lastLogin: Date.now() });
+                
+                document.getElementById('auth-box').style.display = 'none';
+                document.getElementById('chat-screen').style.display = 'flex';
+                listenMsgs();
+            } else {
+                alert("ভুল ওটিপি কোড! আবার চেষ্টা করুন।");
+            }
+        });
+    }
+
+    function sendMsg() {
+        let msg = document.getElementById('m-text').value;
+        if(!msg) return;
+        db.ref('global_chats').push({
+            sender: myPhone,
+            text: msg,
+            time: Date.now()
+        });
+        document.getElementById('m-text').value = "";
+    }
+
+    function listenMsgs() {
+        db.ref('global_chats').limitToLast(30).on('value', snap => {
+            const box = document.getElementById('msg-box');
+            box.innerHTML = "";
+            snap.forEach(c => {
+                let d = c.val();
+                let side = d.sender === myPhone ? 'sent' : 'received';
+                box.innerHTML += `<div class="bubble ${side}"><b>${d.sender}:</b><br>${d.text}</div>`;
+            });
+            box.scrollTop = box.scrollHeight;
+        });
+    }
+</script>
+
+</body>
+</html>
